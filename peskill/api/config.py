@@ -20,6 +20,8 @@ class Settings:
     api_token: str | None = field(default_factory=lambda: os.getenv("PESKILL_API_TOKEN") or None)
     cors_origins: list[str] = field(default_factory=lambda: _env_list("PESKILL_CORS_ORIGINS", "*"))
     enable_demo: bool = field(default_factory=lambda: os.getenv("PESKILL_ENABLE_DEMO", "1") == "1")
+    # 球拍关键点模型（YOLO-Pose 权重），配置后自动测量前臂旋内；需要 pip install 'peskill[racket]'
+    racket_model: str | None = field(default_factory=lambda: os.getenv("PESKILL_RACKET_MODEL") or None)
 
     @property
     def db_path(self) -> Path:

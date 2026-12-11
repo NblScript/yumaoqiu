@@ -11,8 +11,10 @@ from pathlib import Path
 from typing import Callable
 
 import cv2
+import numpy as np
 
 from peskill.analysis.metrics import Context
+from peskill.analysis.quality import QualityItem
 from peskill.analysis.standards import load_standard
 from peskill.core.pose import PoseSequence
 from peskill.feedback.ideal_self import UNSUPPORTED_NOTE, make_ideal
@@ -34,6 +36,9 @@ class AnalysisRequest:
     capture_fps: float | None = None          # 慢动作视频的真实拍摄帧率
     pose_model: str = "full"                  # lite/full/heavy 或 .task 文件路径
     weights: dict[str, float] | None = None   # 已启用的校准权重（指标编号 → 权重）
+    shuttle_track: Path | None = None         # 羽毛球轨迹 CSV（TrackNet 输出），配合场地角点自动算落点
+    court_corners: list | None = None         # 轨迹所在画面中对方半场 4 个角点：网左、网右、底线右、底线左
+    racket_model: str | None = None           # 球拍关键点模型权重（YOLO-Pose），有则测前臂旋内
     render_media: bool = True
 
 
@@ -88,12 +93,36 @@ def run(req: AnalysisRequest, out_dir: str | Path, progress: Progress = _noop) -
                              lambda p: progress(0.57 + 0.2 * p, "识别身后视频中的人体关键点"))
     side.save(out / "pose_side.npz")
 
+    extra: list[QualityItem] = []
+    landing, landing_src = req.landing_depth, ("manual" if req.landing_depth is not None else None)
+    if landing is None and req.shuttle_track and req.court_corners:
+        from peskill.perception.court import CourtCalibration, landing_depth_ratio, landing_from_track
+        xy = landing_from_track(req.shuttle_track, CourtCalibration(np.asarray(req.court_corners, float)))
+        if xy is None:
+            extra.append(QualityItem("NO_LANDING", "info", "没能从羽毛球轨迹中确定落点，本次不评落点深度。",
+                                     "请检查场地角点的顺序（网左、网右、底线右、底线左）以及轨迹是否覆盖到落地。"))
+        else:
+            landing, landing_src = landing_depth_ratio(xy), "track"
+    if req.racket_model and is_video(req.side):
+        from peskill.perception.racket import detect_racket
+        progress(0.76, "识别球拍")
+        try:
+            r = detect_racket(req.side, req.racket_model)
+        except ImportError:
+            r = None
+            extra.append(QualityItem("RACKET_UNAVAILABLE", "info", "已配置球拍模型，但服务器没有安装 ultralytics，本次不测前臂旋内。"))
+        if r is not None:
+            n = side.n_frames
+            pad = np.full((max(0, n - len(r)), 2, 3), np.nan)
+            side = replace(side, racket=np.concatenate([r[:n], pad]) if len(r) < n else r[:n])
+
     progress(0.78, "检测击球并计算技术指标")
     standard = load_standard(req.stroke)
     if req.weights:
         standard = standard.with_weights(req.weights)
-    clip = analyze_clip(side, standard, Context(landing_depth=req.landing_depth), back=back,
+    clip = analyze_clip(side, standard, Context(landing_depth=landing), back=back,
                         fps_given=req.capture_fps is not None)
+    clip.quality += extra
     an, seg = clip.main_analysis, clip.main_segment
     side = replace(side, handedness=clip.handedness)
     report = clip.report()
@@ -101,7 +130,10 @@ def run(req: AnalysisRequest, out_dir: str | Path, progress: Progress = _noop) -
     report["input"] = {"side": req.side.name, "back": req.back.name if req.back else None,
                        "capture_fps": clip.fps, "capture_fps_assumed": clip.fps_assumed,
                        "file_fps": clip.file_fps, "handedness": clip.handedness,
-                       "handedness_requested": req.handedness}
+                       "handedness_requested": req.handedness,
+                       "landing_depth": None if landing is None or len(clip.strokes) > 1 else round(float(landing), 3),
+                       "landing_source": landing_src if len(clip.strokes) == 1 else None,
+                       "racket": side.racket is not None}
     result = AnalysisResult(report)
 
     if req.render_media:

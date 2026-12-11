@@ -98,6 +98,8 @@ class JobManager:
             stroke=p.get("stroke", "forehand_clear"), handedness=p.get("handedness", "right"),
             landing_depth=p.get("landing_depth"), capture_fps=p.get("capture_fps"),
             pose_model=self.s.pose_model, weights=p.get("weights"),
+            shuttle_track=Path(p["shuttle_track"]) if p.get("shuttle_track") else None,
+            court_corners=p.get("court_corners"), racket_model=self.s.racket_model,
         )
 
         def progress(frac: float, msg: str) -> None:

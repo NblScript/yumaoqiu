@@ -121,6 +121,9 @@ def analyze(seq: PoseSequence, stroke: str | Standard = "forehand_clear", ctx: C
     fps_assumed：拍摄帧率是推测的（慢动作导出），时间类指标可信度打折。"""
     standard = stroke if isinstance(stroke, Standard) else load_standard(stroke)
     ctx = ctx or Context()
+    if ctx.template is None and any(i.metric_name == "template_dtw" for i in standard.indicators):
+        from peskill.analysis.standard_builder import load_template
+        ctx = replace(ctx, template=load_template(standard.stroke))
     handed = seq.handedness
     side = clean(seq)
     kin = Kinematics(side, net_direction)
@@ -182,7 +185,9 @@ class ClipAnalysis:
         seg = self.main_segment
         rep = shift_frames(self.main_analysis.to_dict(), seg.start)
         rep["segment"] = {"start_frame": seg.start, "end_frame": seg.end, "contact_frame": seg.contact}
-        rep["quality"] = {"level": _worst(self.quality), "items": [q.to_dict() for q in self.quality]}
+        order = {"error": 0, "warn": 1, "info": 2}
+        items = sorted(self.quality, key=lambda q: order[q.level])
+        rep["quality"] = {"level": _worst(items), "items": [q.to_dict() for q in items]}
         rep["strokes"] = [{"index": i + 1, "contact_frame": sg.contact, "contact_s": round(sg.contact / self.fps, 3),
                            "start_frame": sg.start, "end_frame": sg.end, "total": a.to_dict()["total"],
                            "issues": [x.error["name"] if x.error else x.name for x in a.card.issues[:3]],
@@ -314,6 +319,10 @@ def analyze_clip(side: PoseSequence, stroke: str | Standard = "forehand_clear", 
                                        "无法一一对应，本次只用侧面视频分析。",
                                        "两个机位请同时开始、同时结束录制，每段只包含相同的几次击球。"))
 
+    if len(det.segments) > 1 and ctx is not None and ctx.landing_depth is not None:
+        ctx = replace(ctx, landing_depth=None)
+        quality.append(QualityItem("LANDING_SKIPPED", "info", "这段视频有多次击球，无法确定落点对应哪一次，本次不评落点深度。",
+                                   "需要评落点时，请每段视频只拍一次击球。"))
     strokes = []
     for seg, bseg in zip(det.segments, back_segments):
         b = back.slice(bseg.start, bseg.end) if bseg is not None else None
@@ -327,6 +336,7 @@ def analyze_clip(side: PoseSequence, stroke: str | Standard = "forehand_clear", 
         main = int(np.nanargmin(np.abs(totals - med)))
 
     quality += check_footage(side, det.segments[main].swing)
+    # （排序放在最后，service 追加的提示也会按等级显示）
     if len(strokes) > 1:
         quality.append(QualityItem("MULTI_STROKE", "info",
                                    f"检测到 {len(strokes)} 次击球，已分别分析；报告展示总分居中的第 {main + 1} 次，"

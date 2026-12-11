@@ -48,6 +48,17 @@ def cmd_analyze(a):
     print(f"输出目录：{out}")
 
 
+def cmd_build_standard(a):
+    from peskill.analysis.standard_builder import format_check, format_ranges, run_build
+    res = run_build(a.expert, a.stroke, a.out, a.novice, a.hand, a.capture_fps, a.model, a.min_n)
+    print(format_ranges(res["ranges"]))
+    print(format_check(res["check"]))
+    print(f"\n新标准：{res['standard']}")
+    if res.get("template"):
+        print(f"标准动作模板：{res['template']}")
+    print("请指导教师审定后，再复制到 peskill/standards/ 替换原文件。")
+
+
 def cmd_serve(a):
     import uvicorn
     uvicorn.run("peskill.api.app:app", host=a.host, port=a.port, workers=1, reload=False)
@@ -128,6 +139,17 @@ def main(argv=None):
     s = sub.add_parser("icc", help="计算教师评分一致性 ICC")
     s.add_argument("csv"); s.add_argument("--columns", required=True, help="评分列名，逗号分隔")
     s.set_defaults(fn=cmd_icc)
+
+    s = sub.add_parser("build-standard", help="用标准动作数据生成合理区间和标准动作模板（可选初学者数据算区分度）")
+    s.add_argument("expert", nargs="+", help="标准动作视频/.npz 文件或目录")
+    s.add_argument("--novice", nargs="*", help="初学者视频/.npz 文件或目录（用于计算区分度）")
+    s.add_argument("--stroke", default="forehand_clear")
+    s.add_argument("--hand", default="right", choices=["right", "left"])
+    s.add_argument("--capture-fps", type=float, default=None)
+    s.add_argument("--model", default="full")
+    s.add_argument("--min-n", type=int, default=8, help="每个指标至少需要多少次击球才更新区间")
+    s.add_argument("--out", default="out/standards")
+    s.set_defaults(fn=cmd_build_standard)
 
     s = sub.add_parser("serve", help="启动后端 API 服务（接口文档在 /docs）")
     s.add_argument("--host", default="0.0.0.0"); s.add_argument("--port", type=int, default=8000)

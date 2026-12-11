@@ -24,8 +24,10 @@
 | 慢动作导出帧率自动识别、持拍手纠错、左右肢体标反修正 | 1 | ✅ v0.2 新增 |
 | 13 项技术指标与区间评分、证据帧 | 1 | ✅ 已实现 |
 | 双机位（侧面 + 身后）融合 | 1 | ✅ 已实现 |
-| 球拍关键点 → 前臂旋内 | 1 | 🔌 接口已留，需用 RacketVision 等数据训练权重（见 `docs/训练球拍关键点模型.md`） |
-| 羽毛球轨迹 → 落点深度 | 1 | 🔌 支持场地标定与轨迹 CSV；TrackNet 推理需另行接入；可先手动输入落点 |
+| 球拍关键点 → 前臂旋内 | 1 | 🔌 已接入分析流程：配置 `PESKILL_RACKET_MODEL` 即生效；权重需用 RacketVision 等数据训练（见 `docs/训练球拍关键点模型.md`） |
+| 羽毛球轨迹 → 落点深度 | 1 | ✅ 上传 TrackNet 轨迹 CSV + 场地 4 个角点即自动算落点；TrackNet 推理本身需另行运行；也可手动输入 |
+| 从标准动作数据学习合理区间（含区分度 AUC） | 1 / 验证 | ✅ v0.2 新增：`peskill build-standard` |
+| 与标准动作的轨迹差异（DTW 重心平均模板） | 1 | ✅ v0.2 新增：模板由 `build-standard` 生成，放入标准库后自动启用 |
 | 证据约束的大模型反馈 | 1 | 🔌 提供只基于证据的提示词构造，默认不调用任何模型 |
 | "理想自我"示范生成 | 2 | ✅ 骨架级运动学修正（保持骨长与节奏）；后续可换成生成模型 |
 | 运动技能追踪（BKT + 遗忘） | 3 | ✅ 掌握度估计、下次表现预测、练习推荐、参数拟合 |
@@ -53,6 +55,7 @@ peskill profile S001                                                # 查看技�
 peskill demo                                                        # 生成演示班级数据
 peskill icc ratings.csv --columns rater_1,rater_2,rater_3           # 教师评分一致性
 peskill calibrate features.csv                                      # 用专家评分校准权重
+peskill build-standard 标准动作/ --novice 初学者/                     # 用数据生成合理区间与标准动作模板
 pytest                                                              # 运行测试
 ```
 
@@ -75,6 +78,9 @@ peskill serve --port 8000          # 或：uvicorn peskill.api.app:app --port 80
 curl -F side=@side.mp4 -F student_id=S001 -F student_name=张三 -F class_name=体育1班 \
      -F capture_fps=240 http://localhost:8000/api/analyses
 # → {"job_id": "4aeac2603633", "status": "queued", ...}
+
+# 可选：羽毛球轨迹（TrackNet 输出的 CSV）+ 轨迹画面中对方半场 4 个角点 → 自动算落点深度
+#   -F shuttle_track=@track.csv -F 'court_corners=[[网左x,y],[网右x,y],[底线右x,y],[底线左x,y]]'
 
 # 2. 查进度（status: queued → running → done / failed，progress 0~1，message 是当前步骤）
 curl http://localhost:8000/api/jobs/4aeac2603633
@@ -108,6 +114,7 @@ curl http://localhost:8000/api/analyses/1
 | `PESKILL_API_TOKEN` | 无 | 设置后，除健康检查外的接口都要带 `Authorization: Bearer <令牌>` |
 | `PESKILL_CORS_ORIGINS` | `*` | 允许跨域访问的前端地址，逗号分隔 |
 | `PESKILL_ENABLE_DEMO` | `1` | 设为 `0` 关闭演示数据接口 |
+| `PESKILL_RACKET_MODEL` | 无 | 球拍关键点模型权重路径（YOLO-Pose），配置后测量前臂旋内；需 `pip install ".[racket]"` |
 
 Docker：`docker build -f Dockerfile.api -t peskill-api . && docker run -p 8000:8000 -v $(pwd)/data:/app/data peskill-api`。
 服务重启时，未完成的任务会重新排队，中断的任务标记为失败。
@@ -144,6 +151,22 @@ docker run -p 8501:8501 -v $(pwd)/data:/app/data peskill
 4. **持拍手**：所选持拍手没有挥拍、另一只手在挥拍时，自动改用另一只手并提示；
 5. **可信度**：每个指标按相关关键点中最看不清的那个点打分（0~1），太低的不评分，偏低的标注“可信度较低”，
    并在排序时往后放；报告最上方列出拍摄质量问题（`report.quality`）。
+
+## 用数据生成技术标准
+
+现有阈值是初稿。拿到标准动作视频（教师示范、高水平运动员，或公开数据集中评级高的片段）后：
+
+```bash
+peskill build-standard 标准动作/ --novice 初学者/ --capture-fps 240 --out out/standards
+```
+
+- 每段视频可含多次击球，自动切分；可信度低的测量值不参与；
+- 合理区间取标准动作的 P5～P95，宽度不小于原容差，不越过物理范围（如肘角不超过 180°）；
+  “发力顺序是否正确”这类定义性指标不从数据学习；
+- 提供初学者数据时，给出每个指标的**区分度 AUC**（0.5 = 无法区分，1 = 完全区分），并对比新旧标准下两组的平均分；
+- 同时生成**标准动作模板** `<动作>_template.npz`（DTW 重心平均），用于“挥拍轨迹与标准动作的差异”指标；
+- 输出新的 YAML（每个指标附样本数、分位数、AUC、原区间）和原始测量值 CSV，**不会覆盖现有标准**。
+  指导教师审定后，把 YAML 和模板复制到 `peskill/standards/` 即启用。
 
 ## 拍摄协议（一期）
 

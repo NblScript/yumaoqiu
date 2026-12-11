@@ -176,6 +176,20 @@ indicators:
         name: 击球后重心没有前移
         cause: 击球后右脚没有跟进，身体力量没有传到球上，回位也慢。
         drill: 击球后右脚向前跨出一步落地，做"打—跟"连贯练习，每组15次。
+  - id: template_dtw
+    name: 挥拍轨迹与标准动作的差异
+    phase: acceleration
+    unit: ""
+    range: [0, 0.25]
+    tolerance: 0.15
+    weight: 0.5
+    requires: [standard_template]
+    errors:
+      high:
+        code: E_TRAJECTORY
+        name: 整体挥拍轨迹与标准动作差异较大
+        cause: 引拍、挥拍、随挥的路线和节奏与标准动作不一致，通常是多个环节的问题叠加。
+        drill: 对照标准动作示范视频做慢速空挥，逐段模仿引拍—挥拍—随挥的路线，每组10次后再恢复正常速度。
   - id: landing_depth
     name: 落点深度
     phase: effect

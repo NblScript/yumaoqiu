@@ -35,6 +35,14 @@ METRIC_JOINTS = {
 }
 # 依赖准确时间（帧率）的指标
 TIME_BASED = {"accel_duration", "kinetic_chain"}
+# 指标取值的物理范围（从数据学习区间时不越界）
+METRIC_BOUNDS = {
+    "trunk_turn": (0, 90), "contact_arm_angle": (0, 180), "elbow_extension": (0, 180),
+    "kinetic_chain": (0, 1), "template_dtw": (0, None), "landing_depth": (0, None),
+    "accel_duration": (0, None), "forearm_pronation": (0, None),
+}
+# 区间是定义而不是统计量的指标（例如“发力顺序是否正确”），不从数据学习
+NOT_LEARNED = {"kinetic_chain"}
 # 取击球瞬间那一帧的指标：低帧率下击球帧可能差一帧，手腕位置变化大
 CONTACT_INSTANT = {"contact_front", "contact_arm_angle", "elbow_extension", "contact_below_waist"}
 
@@ -233,9 +241,13 @@ def template_dtw(k: Kinematics, ph: Phases, ctx: Context) -> Measurement:
     if ctx.template is None:
         return _unavailable("需要标准动作模板")
     from peskill.analysis.dtw import arm_features, dtw_distance
+    from peskill.analysis.standard_builder import resample
     a = max(0, ph.backswing_start)
     b = min(k.seq.n_frames, ph.follow_end + 1)
-    dist, _ = dtw_distance(arm_features(k)[a:b], ctx.template)
+    if b - a < 4:
+        return _unavailable("挥拍帧数过少")
+    feats = resample(np.nan_to_num(arm_features(k)[a:b]), len(ctx.template))
+    dist, _ = dtw_distance(feats, ctx.template)
     return Measurement(float(dist), ph.contact)
 
 

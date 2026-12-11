@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 import peskill
+from peskill.analysis.standard_builder import template_path
 from peskill.analysis.standards import available_strokes, load_standard
 from peskill.api.config import Settings
 from peskill.api.jobs import JobManager
@@ -81,7 +82,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from peskill.models import MODEL_DIR
         model_ready = Path(s.pose_model).exists() or (MODEL_DIR / f"pose_landmarker_{s.pose_model}.task").exists()
         return {"status": "ok", "version": peskill.__version__, "pose_model": s.pose_model,
-                "pose_model_ready": model_ready, "queued": len(archive.jobs("queued")),
+                "pose_model_ready": model_ready,
+                "racket_model_ready": bool(s.racket_model and Path(s.racket_model).exists()),
+                "template_ready": {k: template_path(k).exists() for k in available_strokes()},
+                "queued": len(archive.jobs("queued")),
                 "running": len(archive.jobs("running"))}
 
     @app.get("/api/standards", tags=["技术标准"], dependencies=deps)
@@ -116,22 +120,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         landing_depth: float | None = Form(None, description="落点深度：离网距离 ÷ 半场长度"),
         capture_fps: float | None = Form(None, description="慢动作视频的真实拍摄帧率，如 240"),
         day: str | None = Form(None, description="测评日期 YYYY-MM-DD，默认今天"),
+        shuttle_track: UploadFile | None = File(None, description="羽毛球轨迹 CSV（TrackNet 输出：Frame, Visibility, X, Y）"),
+        court_corners: str | None = Form(None, description='轨迹画面中对方半场 4 个角点（像素），JSON：'
+                                         '[[网左x,y],[网右x,y],[底线右x,y],[底线左x,y]]'),
     ):
         _standard(stroke)
         if handedness not in ("right", "left"):
             raise HTTPException(422, "handedness 只能是 right 或 left")
+        corners = None
+        if court_corners:
+            try:
+                corners = json.loads(court_corners)
+                assert len(corners) == 4 and all(len(c) == 2 for c in corners)
+                corners = [[float(x), float(y)] for x, y in corners]
+            except Exception:
+                raise HTTPException(422, "court_corners 应为 4 个点的 JSON，如 [[100,50],[500,50],[600,400],[0,400]]")
+        if shuttle_track is not None and Path(shuttle_track.filename or "").suffix.lower() != ".csv":
+            raise HTTPException(415, "羽毛球轨迹应为 .csv 文件")
         up_dir = s.uploads_dir / uuid.uuid4().hex[:12]
         up_dir.mkdir(parents=True)
         try:
             side_path = await _save_upload(side, up_dir / ("side" + _suffix(side)), s.max_upload_mb)
             back_path = await _save_upload(back, up_dir / ("back" + _suffix(back)), s.max_upload_mb) if back else None
+            track_path = (await _save_upload(shuttle_track, up_dir / "track.csv", 20)) if shuttle_track else None
         except HTTPException:
             shutil.rmtree(up_dir, ignore_errors=True)
             raise
         params = {"side": str(side_path), "back": str(back_path) if back_path else None, "stroke": stroke,
                   "handedness": handedness, "student_id": student_id, "student_name": student_name,
                   "class_name": class_name, "landing_depth": landing_depth, "capture_fps": capture_fps,
-                  "day": day, "weights": weight_store.load(s, stroke)}
+                  "day": day, "weights": weight_store.load(s, stroke),
+                  "shuttle_track": str(track_path) if track_path else None, "court_corners": corners}
         job_id = jobs.submit_analysis(params)
         return {"job_id": job_id, "status": "queued", "status_url": f"/api/jobs/{job_id}"}
 
