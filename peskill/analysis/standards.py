@@ -35,6 +35,7 @@ class Standard:
     status: str
     phase_weights: dict[str, float]
     indicators: list[Indicator]
+    calibrated: bool = False   # True：权重来自专家评分校准，总分按指标权重直接加权（与校准模型一致）
 
     def indicator(self, iid: str) -> Indicator:
         for ind in self.indicators:
@@ -49,7 +50,8 @@ class Standard:
             d = dict(ind.__dict__)
             d["weight"] = float(weights.get(ind.id, ind.weight))
             inds.append(Indicator(**d))
-        return Standard(self.stroke, self.name, self.version, self.status, dict(self.phase_weights), inds)
+        return Standard(self.stroke, self.name, self.version, self.status, dict(self.phase_weights), inds,
+                        calibrated=True)
 
 
 def available_strokes() -> list[str]:

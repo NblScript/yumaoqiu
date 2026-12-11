@@ -82,10 +82,19 @@ def score(standard: Standard, measurements: dict[str, Measurement]) -> ScoreCard
         rs = [r for r in results if r.phase == phase and r.available and not np.isnan(r.score)]
         if rs:
             w = np.array([r.weight for r in rs])
+            if w.sum() <= 0:          # 校准后某阶段权重全为 0 时，阶段分按等权展示
+                w = np.ones(len(rs))
             phase_scores[phase] = float(np.dot(w, [r.score for r in rs]) / w.sum())
 
-    pw = {p: standard.phase_weights[p] for p in phase_scores}
-    total = 100.0 * sum(pw[p] * phase_scores[p] for p in pw) / sum(pw.values()) if pw else float("nan")
+    valid = [r for r in results if r.available and not np.isnan(r.score)]
+    if standard.calibrated:
+        # 校准权重是在“全部指标直接加权”的模型上拟合的，总分也按同一模型计算
+        w = np.array([r.weight for r in valid])
+        total = 100.0 * float(np.dot(w, [r.score for r in valid]) / w.sum()) if valid and w.sum() > 0 \
+            else float("nan")
+    else:
+        pw = {p: standard.phase_weights[p] for p in phase_scores}
+        total = 100.0 * sum(pw[p] * phase_scores[p] for p in pw) / sum(pw.values()) if pw else float("nan")
 
     all_w = sum(ind.weight for ind in standard.indicators)
     cov_w = sum(r.weight for r in results if r.available)

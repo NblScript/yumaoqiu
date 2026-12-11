@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "peskill"
-version = "0.1.0"
+version = "0.2.0"
 description = "高校体育动作技能全周期智能提升系统（以羽毛球为示范）"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -20,8 +20,9 @@ dependencies = [
 pose = ["mediapipe>=0.10.14"]
 racket = ["ultralytics>=8.2"]
 web = ["streamlit>=1.35"]
+api = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9"]
 dataset = ["h5py>=3.9", "openpyxl>=3.1"]
-dev = ["pytest>=7"]
+dev = ["pytest>=7", "httpx>=0.27"]
 
 [project.scripts]
 peskill = "peskill.cli:main"

@@ -133,4 +133,4 @@ def make_ideal(an: Analysis, margin: float = 0.1) -> tuple[PoseSequence, list[Co
     return ideal, corrections
 
 
-UNSUPPORTED_NOTE = "躯干转动、发力顺序、重心移动等全身协调类问题，v0.1 暂不做骨架修正，只给文字指导。"
+UNSUPPORTED_NOTE = "躯干转动、发力顺序、重心移动、随挥等全身协调类问题，目前暂不生成骨架示范，只给文字指导。"

@@ -27,35 +27,26 @@ def cmd_extract(a):
 
 
 def cmd_analyze(a):
-    from peskill.analysis.metrics import Context
-    from peskill.feedback.ideal_self import make_ideal
-    from peskill.feedback.render import render_comparison, render_overlay
     from peskill.feedback.report import render_text
-    from peskill.pipeline import analyze
+    from peskill.service import AnalysisRequest, run
 
-    out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
-    side = _load_seq(a.side, "side", a.hand, a.model)
-    back = _load_seq(a.back, "back", a.hand, a.model) if a.back else None
-    ctx = Context(landing_depth=a.landing_depth)
-    an = analyze(side, a.stroke, ctx, back=back)
-    rep = an.to_dict()
-    (out / "report.json").write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")
-    text = render_text(rep)
-    (out / "report.txt").write_text(text, encoding="utf-8")
-    print(text)
-    ideal, cors = make_ideal(an)
-    hl = {j for c in cors for j in c.joints}
-    render_comparison(an.seq, ideal, out / "ideal_self.mp4", an.phases, hl)
-    if not a.side.endswith(".npz"):
-        ev = {i["evidence_frame"]: i["name"] for i in rep["issues"][:3] if i["evidence_frame"] is not None}
-        render_overlay(a.side, side, out / "overlay.mp4", an.phases, ev)
+    out = Path(a.out)
+    req = AnalysisRequest(side=a.side, back=a.back, stroke=a.stroke, handedness=a.hand,
+                          landing_depth=a.landing_depth, capture_fps=a.capture_fps, pose_model=a.model)
+    res = run(req, out, progress=lambda f, m: print(f"[{f:4.0%}] {m}", flush=True))
+    print(render_text(res.report))
     if a.student:
         from peskill.storage.db import Archive
         db = Archive(a.db)
         db.upsert_student(a.student)
-        sid = db.add_session(a.student, rep, a.day, str(out))
+        sid = db.add_session(a.student, res.report, a.day, str(out))
         print(f"已存入档案：学生 {a.student}，记录 {sid}")
     print(f"输出目录：{out}")
+
+
+def cmd_serve(a):
+    import uvicorn
+    uvicorn.run("peskill.api.app:app", host=a.host, port=a.port, workers=1, reload=False)
 
 
 def cmd_profile(a):
@@ -112,6 +103,7 @@ def main(argv=None):
     s.add_argument("--stroke", default="forehand_clear")
     s.add_argument("--hand", default="right", choices=["right", "left"])
     s.add_argument("--landing-depth", type=float, default=None, help="落点深度（离网距离/半场长）")
+    s.add_argument("--capture-fps", type=float, default=None, help="慢动作视频的真实拍摄帧率，如 240")
     s.add_argument("--model", default="full")
     s.add_argument("--out", default="out")
     s.add_argument("--student"); s.add_argument("--day"); s.add_argument("--db", default="data/peskill.db")
@@ -132,6 +124,10 @@ def main(argv=None):
     s = sub.add_parser("icc", help="计算教师评分一致性 ICC")
     s.add_argument("csv"); s.add_argument("--columns", required=True, help="评分列名，逗号分隔")
     s.set_defaults(fn=cmd_icc)
+
+    s = sub.add_parser("serve", help="启动后端 API 服务（接口文档在 /docs）")
+    s.add_argument("--host", default="0.0.0.0"); s.add_argument("--port", type=int, default=8000)
+    s.set_defaults(fn=cmd_serve)
 
     a = p.parse_args(argv)
     a.fn(a)
