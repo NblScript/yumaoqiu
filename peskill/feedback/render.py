@@ -18,7 +18,7 @@ FONT_CANDIDATES = [
 ]
 INK = (40, 40, 40)
 EDGE = (120, 120, 120)
-ACCENT = (36, 132, 235)      # BGR 橙色
+ACCENT = (8, 160, 227)       # BGR，羽毛黄 #E3A008
 GOOD = (80, 170, 60)
 
 
@@ -142,3 +142,45 @@ def render_overlay(video_path: str | Path, seq: PoseSequence, out_path: str | Pa
     cap.release()
     vw.release()
     return _to_h264(out_path)
+
+
+# 指标 → 相关关键点（关键帧截图中高亮）
+INDICATOR_JOINTS = {
+    "trunk_turn": {11, 12, 23, 24}, "elbow_height": {12, 14}, "offhand_raise": {11, 13, 15},
+    "weight_back": {23, 24, 27, 28}, "kinetic_chain": {12, 14, 16, 23, 24}, "forearm_pronation": {14, 16},
+    "accel_duration": {14, 16}, "contact_arm_angle": {12, 14, 16}, "contact_front": {12, 16},
+    "elbow_extension": {12, 14, 16}, "contact_below_waist": {16, 23, 24}, "follow_drop": {14, 16},
+    "follow_up": {14, 16}, "weight_shift": {23, 24, 27, 28},
+}
+
+
+def render_keyframe(seq: PoseSequence, frame: int, indicator: str | None = None,
+                    video_path: str | Path | None = None, max_side: int = 640) -> np.ndarray:
+    """返回某一帧的 RGB 图像：有原视频时在画面上叠加骨架，否则画在空白画布上；相关部位高亮。"""
+    from peskill.core.pose import MIRROR_PAIRS
+    hl = set(INDICATOR_JOINTS.get(indicator or "", set()))
+    if seq.handedness == "left":  # 分析在右手坐标下进行，原始画面需换回左侧关键点
+        m = {a: b for a, b in MIRROR_PAIRS} | {b: a for a, b in MIRROR_PAIRS}
+        hl = {m.get(j, j) for j in hl}
+    frame = int(np.clip(frame, 0, seq.n_frames - 1))
+    img = None
+    if video_path is not None:
+        cap = cv2.VideoCapture(str(video_path))
+        cap.set(cv2.CAP_PROP_POS_FRAMES, frame)
+        ok, img = cap.read()
+        cap.release()
+        if not ok:
+            img = None
+    if img is not None:
+        h, w = img.shape[:2]
+        pts = np.stack([seq.image[frame, :, 0] * w, seq.image[frame, :, 1] * h], -1)
+        draw_skeleton(img, pts, color=(255, 255, 255), highlight=hl, thickness=max(2, w // 260))
+    else:
+        w, h = 420, 560
+        img = np.full((h, w, 3), 250, np.uint8)
+        pts = _to_px([seq], w, h)[0][frame]
+        draw_skeleton(img, pts, highlight=hl)
+    s = max_side / max(img.shape[:2])
+    if s < 1:
+        img = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
