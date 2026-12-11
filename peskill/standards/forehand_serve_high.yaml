@@ -1,0 +1,104 @@
+# 正手发高远球 技术标准（初稿）——阈值均为初始假设，待指导教师审定
+stroke: forehand_serve_high
+name: 正手发高远球
+version: 0.1-draft
+status: 阈值待指导教师审定
+phase_weights:
+  backswing: 0.25
+  acceleration: 0.20
+  contact: 0.25
+  follow_through: 0.15
+  effect: 0.15
+indicators:
+  - id: weight_back
+    name: 引拍时重心在后脚
+    phase: backswing
+    unit: 比例
+    range: [0.5, 1.0]
+    tolerance: 0.2
+    weight: 1.0
+    errors:
+      low:
+        code: E_SERVE_WEIGHT
+        name: 发球前重心没有放在后脚
+        cause: 站位和重心不对，无法借助重心前移把球发高发远。
+        drill: 左脚在前、右脚在后站位，重心放右脚，挥拍时向左脚转移，每组15次。
+  - id: kinetic_chain
+    name: 发力顺序
+    phase: acceleration
+    unit: 比例
+    range: [0.99, 1.0]
+    tolerance: 0.35
+    weight: 1.0
+    errors:
+      low:
+        code: E_SERVE_CHAIN
+        name: 发力顺序不对
+        cause: 只用手臂甩拍，转体与前臂发力没有衔接。
+        drill: 慢速分解发球：转体、挥臂、前臂发力依次进行，每组10次。
+  - id: contact_below_waist
+    name: 击球点高度（相对髋部）
+    phase: contact
+    unit: 躯干长
+    range: [-1.0, 0.0]
+    tolerance: 0.15
+    weight: 1.0
+    errors:
+      high:
+        code: E_SERVE_HIGH
+        name: 击球点偏高，存在发球违例风险
+        cause: 击球瞬间球拍和球位置过高。
+        drill: 放球位置降低到腰部以下，击球点在身体右前下方，每组15次。
+  - id: elbow_extension
+    name: 击球时手臂伸展
+    phase: contact
+    unit: 度
+    range: [135, 180]
+    tolerance: 15
+    weight: 0.8
+    errors:
+      low:
+        code: E_SERVE_BENT
+        name: 击球时手臂过于弯曲
+        cause: 挥拍半径小，球发不远。
+        drill: 大幅度挥拍发球练习，击球瞬间手臂自然伸展，每组15次。
+  - id: follow_up
+    name: 随挥上扬
+    phase: follow_through
+    unit: 躯干长
+    range: [0.2, 1.5]
+    tolerance: 0.2
+    weight: 0.8
+    errors:
+      low:
+        code: E_SERVE_NO_FOLLOW
+        name: 随挥没有向上
+        cause: 击球后球拍停住，球的飞行弧度不够高。
+        drill: 击球后球拍顺势挥至左肩上方，每组20次。
+  - id: weight_shift
+    name: 重心前移
+    phase: follow_through
+    unit: 躯干长
+    range: [0.1, 1.2]
+    tolerance: 0.15
+    weight: 0.6
+    errors:
+      low:
+        code: E_SERVE_NO_SHIFT
+        name: 重心没有前移
+        cause: 发球时身体后坐，力量没有传到球上。
+        drill: 发球后重心由右脚移到左脚，右脚跟自然抬起，每组15次。
+  - id: landing_depth
+    name: 落点深度
+    phase: effect
+    unit: 半场长
+    range: [0.85, 1.0]
+    tolerance: 0.15
+    weight: 1.0
+    requires: [shuttle]
+    errors:
+      low:
+        code: E_SERVE_SHORT
+        name: 发球不到后场
+        cause: 发力不足或出球角度偏平。
+        drill: 以后场发球区为目标进行定点发球，每组20次。

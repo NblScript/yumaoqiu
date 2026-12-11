@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+data/
+models/
+out/
+*.mp4
+!docs/*.mp4
+.venv/

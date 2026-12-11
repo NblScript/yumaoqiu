@@ -1,0 +1,191 @@
+# 正手击高远球 技术标准（初稿）
+# 说明：range 为"合理区间"，tolerance 为超出区间后的扣分容差（越小扣得越快），
+# weight 为指标权重初值。以下数值均为初始假设，必须由指导教师审定，
+# 并用标准动作数据与专家评分数据校准后才能用于正式评价。
+stroke: forehand_clear
+name: 正手击高远球
+version: 0.1-draft
+status: 阈值待指导教师审定
+phase_weights:
+  backswing: 0.30
+  acceleration: 0.25
+  contact: 0.25
+  follow_through: 0.10
+  effect: 0.10
+indicators:
+  - id: trunk_turn
+    name: 侧身程度
+    phase: backswing
+    unit: 度
+    range: [55, 100]
+    tolerance: 20
+    weight: 1.0
+    errors:
+      low:
+        code: E_TURN
+        name: 侧身不充分
+        cause: 引拍时身体正对球网，躯干无法参与发力。
+        drill: 徒手侧身引拍练习：左肩对网、右脚后撤，对镜检查肩线方向，每组20次。
+  - id: elbow_height
+    name: 引拍时肘部高度
+    phase: backswing
+    unit: 躯干长
+    range: [-0.05, 1.0]
+    tolerance: 0.15
+    weight: 1.0
+    errors:
+      low:
+        code: E_ELBOW_LOW
+        name: 引拍时肘部过低
+        cause: 持拍臂没有抬起，肘低于肩，挥拍路线变短、击球点下降。
+        drill: 靠墙引拍：肘尖抬至与肩同高并指向侧前方，保持2秒再挥拍，每组15次。
+  - id: offhand_raise
+    name: 非持拍手上举
+    phase: backswing
+    unit: 躯干长
+    range: [0.2, 1.2]
+    tolerance: 0.2
+    weight: 0.6
+    errors:
+      low:
+        code: E_OFFHAND
+        name: 非持拍手没有上举
+        cause: 左手下垂，身体失去平衡和瞄准参照，转体幅度受限。
+        drill: 引拍时左手上举指向来球，击球时左手顺势收回胸前，空拍练习每组20次。
+  - id: weight_back
+    name: 引拍末重心在后脚
+    phase: backswing
+    unit: 比例
+    range: [0.5, 1.0]
+    tolerance: 0.2
+    weight: 0.6
+    errors:
+      low:
+        code: E_WEIGHT_FRONT
+        name: 重心没有移到后脚
+        cause: 引拍时重心仍在前脚，无法通过蹬地转体向前发力。
+        drill: 后撤步加重心转移练习：右脚后撤蹬地、重心落在右脚，再向前转换，每组15次。
+  - id: kinetic_chain
+    name: 发力顺序（动力链）
+    phase: acceleration
+    unit: 比例
+    range: [0.99, 1.0]
+    tolerance: 0.35
+    weight: 1.0
+    errors:
+      low:
+        code: E_CHAIN
+        name: 发力顺序不对
+        cause: 手臂先于躯干发力，没有形成由躯干到上臂、再到前臂的鞭打式传递。
+        drill: 分解挥拍：先转体、再抬肘、最后前臂旋内甩拍，慢速分解10次后逐步加速。
+  - id: forearm_pronation
+    name: 前臂旋内
+    phase: acceleration
+    unit: 度
+    range: [40, 140]
+    tolerance: 25
+    weight: 1.0
+    requires: [racket]
+    errors:
+      low:
+        code: E_PRONATION
+        name: 前臂旋内不足
+        cause: 击球主要靠屈腕或推送，前臂没有旋内，拍头速度不足。
+        drill: 旋内专项：握拍做"拧门把手"式前臂旋转，或对墙轻击高远球，每组30次。
+  - id: accel_duration
+    name: 挥拍加速时长
+    phase: acceleration
+    unit: 秒
+    range: [0.06, 0.3]
+    tolerance: 0.1
+    weight: 0.4
+    errors:
+      high:
+        code: E_SLOW_SWING
+        name: 挥拍拖沓
+        cause: 从引拍结束到击球用时过长，动作不连贯。
+        drill: 连贯挥拍：引拍到位后立即加速挥出，配合口令"引—打"，每组20次。
+  - id: contact_arm_angle
+    name: 击球点高度（持拍臂与竖直夹角）
+    phase: contact
+    unit: 度
+    range: [0, 30]
+    tolerance: 15
+    weight: 1.0
+    errors:
+      high:
+        code: E_CONTACT_LOW
+        name: 击球点偏低
+        cause: 没有在最高点击球，手臂未充分上举。
+        drill: 吊球找点：在高处悬挂羽毛球，手臂伸直向上击打，每组20次。
+  - id: contact_front
+    name: 击球点前后位置
+    phase: contact
+    unit: 躯干长
+    range: [-0.05, 0.6]
+    tolerance: 0.2
+    weight: 0.8
+    errors:
+      low:
+        code: E_CONTACT_BEHIND
+        name: 击球点偏后
+        cause: 移动不到位或击球过早，球在头后方被击打，出球偏平、偏短。
+        drill: 步法加定点击球：后退到位后在身体右前上方击球，每组15次。
+      high:
+        code: E_CONTACT_FRONT
+        name: 击球点过于靠前
+        cause: 击球点离身体太远，容易压拍，球飞不高。
+        drill: 定点空挥：在右前上方约一拍距离处击打悬挂球，每组15次。
+  - id: elbow_extension
+    name: 击球时肘部伸展
+    phase: contact
+    unit: 度
+    range: [150, 180]
+    tolerance: 15
+    weight: 0.8
+    errors:
+      low:
+        code: E_ELBOW_BENT
+        name: 击球时手臂没有伸直
+        cause: 肘关节弯曲击球，击球点降低、力量损失。
+        drill: 伸臂击打悬挂球，强调击球瞬间手臂伸直，每组20次。
+  - id: follow_drop
+    name: 随挥幅度
+    phase: follow_through
+    unit: 臂长
+    range: [0.8, 2.5]
+    tolerance: 0.3
+    weight: 0.6
+    errors:
+      low:
+        code: E_NO_FOLLOW
+        name: 随挥不充分
+        cause: 击球后立即停拍，动作不完整，也容易造成肩肘负担。
+        drill: 完整挥拍：击球后球拍顺势挥向身体左下方，收于左腰前，每组20次。
+  - id: weight_shift
+    name: 重心前移
+    phase: follow_through
+    unit: 躯干长
+    range: [0.1, 1.5]
+    tolerance: 0.15
+    weight: 0.6
+    errors:
+      low:
+        code: E_NO_SHIFT
+        name: 击球后重心没有前移
+        cause: 击球后右脚没有跟进，身体力量没有传到球上，回位也慢。
+        drill: 击球后右脚向前跨出一步落地，做"打—跟"连贯练习，每组15次。
+  - id: landing_depth
+    name: 落点深度
+    phase: effect
+    unit: 半场长
+    range: [0.85, 1.0]
+    tolerance: 0.15
+    weight: 1.0
+    requires: [shuttle]
+    errors:
+      low:
+        code: E_SHORT
+        name: 落点偏短
+        cause: 球没有打到后场，常由击球点偏后、发力顺序不对或前臂旋内不足导致。
+        drill: 对照本报告中扣分最多的动作环节练习；再进行"底线区域"定点击球，每组20次。
