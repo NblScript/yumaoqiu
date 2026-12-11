@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
@@ -18,7 +18,7 @@ from peskill.core.pose import PoseSequence
 from peskill.feedback.ideal_self import UNSUPPORTED_NOTE, make_ideal
 from peskill.feedback.render import render_comparison, render_keyframe, render_overlay
 from peskill.feedback.report import render_text
-from peskill.pipeline import analyze
+from peskill.pipeline import NoStrokeError, analyze, analyze_clip  # noqa: F401  (NoStrokeError 供调用方捕获)
 
 VIDEO_SUFFIXES = {".mp4", ".mov", ".avi", ".m4v", ".mkv", ".webm"}
 Progress = Callable[[float, str], None]
@@ -88,16 +88,20 @@ def run(req: AnalysisRequest, out_dir: str | Path, progress: Progress = _noop) -
                              lambda p: progress(0.57 + 0.2 * p, "识别身后视频中的人体关键点"))
     side.save(out / "pose_side.npz")
 
-    progress(0.78, "分期并计算技术指标")
+    progress(0.78, "检测击球并计算技术指标")
     standard = load_standard(req.stroke)
     if req.weights:
         standard = standard.with_weights(req.weights)
-    an = analyze(side, standard, Context(landing_depth=req.landing_depth), back=back)
-    report = an.to_dict()
+    clip = analyze_clip(side, standard, Context(landing_depth=req.landing_depth), back=back,
+                        fps_given=req.capture_fps is not None)
+    an, seg = clip.main_analysis, clip.main_segment
+    side = replace(side, handedness=clip.handedness)
+    report = clip.report()
     report["calibrated_weights"] = bool(req.weights)
     report["input"] = {"side": req.side.name, "back": req.back.name if req.back else None,
-                       "capture_fps": side.fps, "file_fps": side.meta.get("file_fps"),
-                       "handedness": req.handedness}
+                       "capture_fps": clip.fps, "capture_fps_assumed": clip.fps_assumed,
+                       "file_fps": clip.file_fps, "handedness": clip.handedness,
+                       "handedness_requested": req.handedness}
     result = AnalysisResult(report)
 
     if req.render_media:
@@ -113,13 +117,16 @@ def run(req: AnalysisRequest, out_dir: str | Path, progress: Progress = _noop) -
         if video is not None:
             progress(0.9, "生成骨架叠加视频")
             ev = {i["evidence_frame"]: i["name"] for i in report["issues"][:3] if i["evidence_frame"] is not None}
-            result.media["overlay"] = str(render_overlay(video, side, out / "overlay.mp4", an.phases, ev))
+            abs_phases = replace(an.phases, **{k: v + seg.start for k, v in an.phases.to_dict().items()})
+            result.media["overlay"] = str(render_overlay(video, side, out / "overlay.mp4", abs_phases, ev))
         progress(0.95, "截取问题画面")
         for k, it in enumerate(report["issues"][:3], 1):
             if it["evidence_frame"] is None:
                 continue
-            seq = side if video is not None else an.seq
-            img = render_keyframe(seq, it["evidence_frame"], it["id"], video)
+            if video is not None:
+                img = render_keyframe(side, it["evidence_frame"], it["id"], video)
+            else:
+                img = render_keyframe(an.seq, it["evidence_frame"] - seg.start, it["id"], None)
             p = out / f"keyframe_{k}.jpg"
             cv2.imwrite(str(p), cv2.cvtColor(img, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
             result.media[f"keyframe_{k}"] = str(p)

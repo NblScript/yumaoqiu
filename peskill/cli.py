@@ -33,7 +33,11 @@ def cmd_analyze(a):
     out = Path(a.out)
     req = AnalysisRequest(side=a.side, back=a.back, stroke=a.stroke, handedness=a.hand,
                           landing_depth=a.landing_depth, capture_fps=a.capture_fps, pose_model=a.model)
-    res = run(req, out, progress=lambda f, m: print(f"[{f:4.0%}] {m}", flush=True))
+    from peskill.pipeline import NoStrokeError
+    try:
+        res = run(req, out, progress=lambda f, m: print(f"[{f:4.0%}] {m}", flush=True))
+    except NoStrokeError as e:
+        raise SystemExit(f"无法分析：{e}")
     print(render_text(res.report))
     if a.student:
         from peskill.storage.db import Archive

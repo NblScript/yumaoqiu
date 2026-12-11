@@ -15,6 +15,7 @@ import uuid
 from pathlib import Path
 
 from peskill.api.config import Settings
+from peskill.pipeline import NoStrokeError
 from peskill.service import AnalysisRequest, run
 from peskill.storage.db import Archive
 
@@ -71,10 +72,21 @@ class JobManager:
                 return
             try:
                 self._run(job_id)
+            except NoStrokeError as e:   # 视频里没有可分析的击球：属于正常结果，给出原因和拍摄建议
+                self._fail(job_id, "NO_STROKE", str(e), e.item.message)
+            except (ValueError, FileNotFoundError, OSError) as e:
+                self._fail(job_id, "BAD_INPUT", f"无法读取上传的文件：{e}", "输入文件有问题")
             except Exception as e:  # 任何异常都记录到任务上，不让线程退出
                 log.exception("job %s failed", job_id)
-                self.db.update_job(job_id, status="failed", error=f"{type(e).__name__}: {e}",
-                                   message=traceback.format_exc(limit=3)[-500:])
+                self._fail(job_id, "INTERNAL", f"分析过程出错：{type(e).__name__}: {e}",
+                           traceback.format_exc(limit=3)[-500:])
+
+    def _fail(self, job_id: str, code: str, error: str, message: str) -> None:
+        self.db.update_job(job_id, status="failed", error=error, error_code=code, message=message)
+        row = self.db.job(job_id)
+        p = json.loads(row["params"]) if row else {}
+        if p.get("side") and not p.get("keep_upload", False):
+            shutil.rmtree(Path(p["side"]).parent, ignore_errors=True)
 
     def _run(self, job_id: str) -> None:
         row = self.db.job(job_id)
@@ -94,7 +106,8 @@ class JobManager:
         result = run(req, out_dir, progress)
         sid = p.get("student_id") or None
         if sid:
-            self.db.upsert_student(sid, p.get("student_name", ""), p.get("class_name", ""), req.handedness)
+            self.db.upsert_student(sid, p.get("student_name", ""), p.get("class_name", ""),
+                                   result.report["input"]["handedness"])
         session_id = self.db.add_session(sid, result.report, p.get("day"), str(out_dir))
         self.db.update_job(job_id, status="done", progress=1.0, message="完成", session_id=session_id)
         if not p.get("keep_upload", False):

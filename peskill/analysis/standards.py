@@ -36,6 +36,7 @@ class Standard:
     phase_weights: dict[str, float]
     indicators: list[Indicator]
     calibrated: bool = False   # True：权重来自专家评分校准，总分按指标权重直接加权（与校准模型一致）
+    contact_zone: str = "any"  # overhead 过头击球 / underhand 下手击球 / any，用于击球检测
 
     def indicator(self, iid: str) -> Indicator:
         for ind in self.indicators:
@@ -51,7 +52,7 @@ class Standard:
             d["weight"] = float(weights.get(ind.id, ind.weight))
             inds.append(Indicator(**d))
         return Standard(self.stroke, self.name, self.version, self.status, dict(self.phase_weights), inds,
-                        calibrated=True)
+                        calibrated=True, contact_zone=self.contact_zone)
 
 
 def available_strokes() -> list[str]:
@@ -72,4 +73,5 @@ def load_standard(stroke_or_path: str | Path) -> Standard:
             requires=list(d.get("requires", [])), errors=d.get("errors", {}), metric=d.get("metric"),
         ))
     return Standard(data["stroke"], data["name"], str(data.get("version", "")), data.get("status", ""),
-                    {k: float(v) for k, v in data["phase_weights"].items()}, inds)
+                    {k: float(v) for k, v in data["phase_weights"].items()}, inds,
+                    contact_zone=data.get("contact_zone", "any"))

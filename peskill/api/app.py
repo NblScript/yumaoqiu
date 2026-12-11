@@ -140,8 +140,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         row = archive.job(job_id)
         if row is None:
             raise HTTPException(404, "任务不存在")
-        out = {k: row[k] for k in ("id", "kind", "status", "progress", "message", "error", "session_id",
-                                   "created", "started", "finished")}
+        out = {k: row[k] for k in ("id", "kind", "status", "progress", "message", "error", "error_code",
+                                   "session_id", "created", "started", "finished")}
         if row["session_id"]:
             out["result_url"] = f"/api/analyses/{row['session_id']}"
         return out

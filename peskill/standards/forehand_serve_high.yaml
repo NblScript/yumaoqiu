@@ -3,6 +3,7 @@ stroke: forehand_serve_high
 name: 正手发高远球
 version: 0.1-draft
 status: 阈值待指导教师审定
+contact_zone: underhand        # 击球检测用：下手击球
 phase_weights:
   backswing: 0.25
   acceleration: 0.20

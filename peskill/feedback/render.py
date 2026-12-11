@@ -145,13 +145,7 @@ def render_overlay(video_path: str | Path, seq: PoseSequence, out_path: str | Pa
 
 
 # 指标 → 相关关键点（关键帧截图中高亮）
-INDICATOR_JOINTS = {
-    "trunk_turn": {11, 12, 23, 24}, "elbow_height": {12, 14}, "offhand_raise": {11, 13, 15},
-    "weight_back": {23, 24, 27, 28}, "kinetic_chain": {12, 14, 16, 23, 24}, "forearm_pronation": {14, 16},
-    "accel_duration": {14, 16}, "contact_arm_angle": {12, 14, 16}, "contact_front": {12, 16},
-    "elbow_extension": {12, 14, 16}, "contact_below_waist": {16, 23, 24}, "follow_drop": {14, 16},
-    "follow_up": {14, 16}, "weight_shift": {23, 24, 27, 28},
-}
+from peskill.analysis.metrics import METRIC_JOINTS as INDICATOR_JOINTS  # noqa: E402
 
 
 def render_keyframe(seq: PoseSequence, frame: int, indicator: str | None = None,

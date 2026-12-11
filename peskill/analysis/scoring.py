@@ -40,6 +40,7 @@ class IndicatorResult:
     frame: int | None
     note: str = ""
     error: dict | None = None   # 触发的错误（来自错误库）
+    confidence: float = 1.0
 
     @property
     def status(self) -> str:
@@ -75,7 +76,7 @@ def score(standard: Standard, measurements: dict[str, Measurement]) -> ScoreCard
         s = interval_score(m.value, *ind.range, ind.tolerance) if m.available else float("nan")
         err = _error_for(ind, m.value) if m.available and s < 0.999 else None
         results.append(IndicatorResult(ind.id, ind.name, ind.phase, ind.unit, m.value, ind.range, s,
-                                       ind.weight, m.available, m.frame, m.note, err))
+                                       ind.weight, m.available, m.frame, m.note, err, m.confidence))
 
     phase_scores: dict[str, float] = {}
     for phase in standard.phase_weights:
@@ -99,5 +100,6 @@ def score(standard: Standard, measurements: dict[str, Measurement]) -> ScoreCard
     all_w = sum(ind.weight for ind in standard.indicators)
     cov_w = sum(r.weight for r in results if r.available)
     issues = sorted([r for r in results if r.available and r.score < 0.999],
-                    key=lambda r: (1 - r.score) * r.weight * standard.phase_weights.get(r.phase, 0), reverse=True)
+                    key=lambda r: (1 - r.score) * r.weight * standard.phase_weights.get(r.phase, 0) * r.confidence,
+                    reverse=True)
     return ScoreCard(results, phase_scores, total, cov_w / all_w if all_w else 0.0, issues)

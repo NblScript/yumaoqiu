@@ -92,7 +92,27 @@ def test_bad_upload_rejected(client):
     assert r.status_code == 422
     r = client.post("/api/analyses", files={"side": ("a.npz", b"not a npz", "application/octet-stream")})
     job = wait(client, r.json()["job_id"])
-    assert job["status"] == "failed" and job["error"]
+    assert job["status"] == "failed" and job["error"] and job["error_code"] == "BAD_INPUT"
+
+
+def test_no_stroke_reported_with_code(client, tmp_path):
+    from tests.test_robustness import multi, standing
+    p = tmp_path / "stand.npz"
+    standing().save(p)
+    r = client.post("/api/analyses", files={"side": ("stand.npz", p.read_bytes(), "application/octet-stream")},
+                    data={"student_id": "S2"})
+    job = wait(client, r.json()["job_id"])
+    assert job["status"] == "failed" and job["error_code"] == "NO_STROKE"
+    assert "拍摄建议" in job["error"]
+    assert client.get("/api/students/S2").status_code == 404      # 失败的任务不建档
+    # 多次击球
+    p = tmp_path / "multi.npz"
+    multi(3).save(p)
+    r = client.post("/api/analyses", files={"side": ("multi.npz", p.read_bytes(), "application/octet-stream")})
+    job = wait(client, r.json()["job_id"])
+    rep = client.get(job["result_url"]).json()["report"]
+    assert len(rep["strokes"]) == 3 and rep["consistency"]["n"] == 3
+    assert rep["quality"]["level"] in ("ok", "warn")
 
 
 def test_review_class_summary_and_calibration(client):

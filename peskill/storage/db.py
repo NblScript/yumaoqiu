@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS reviews (
 );
 CREATE TABLE IF NOT EXISTS jobs (
     id TEXT PRIMARY KEY, kind TEXT, status TEXT, progress REAL DEFAULT 0, message TEXT DEFAULT '',
-    error TEXT, params TEXT, session_id INTEGER,
+    error TEXT, error_code TEXT, params TEXT, session_id INTEGER,
     created TEXT, started TEXT, finished TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_student ON sessions(student_id, stroke);
@@ -54,6 +54,9 @@ class Archive:
             self._migrate()
 
     def _migrate(self) -> None:
+        # v0.2 早期的 jobs 表没有 error_code 列
+        if "error_code" not in [r[1] for r in self.conn.execute("PRAGMA table_info(jobs)")]:
+            self.conn.execute("ALTER TABLE jobs ADD COLUMN error_code TEXT")
         # v0.1 的 reviews 表没有 id 列
         cols = [r[1] for r in self.conn.execute("PRAGMA table_info(reviews)")]
         if "id" not in cols:

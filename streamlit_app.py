@@ -15,7 +15,9 @@ from peskill.data.synthetic import FLAWS, SynthConfig, generate
 from peskill.feedback.ideal_self import UNSUPPORTED_NOTE, make_ideal
 from peskill.feedback.render import render_comparison, render_overlay
 from peskill.feedback.report import render_text
-from peskill.pipeline import analyze
+from dataclasses import replace
+
+from peskill.pipeline import NoStrokeError, analyze, analyze_clip
 from peskill.storage.db import Archive
 from peskill.tracking.profile import student_profile
 
@@ -43,8 +45,16 @@ def pose_model() -> str:
     return str(ensure_pose_model("full"))
 
 
-def show_analysis(an, video_path: str | None = None, raw_seq=None, tag: str = "x") -> dict:
-    rep = an.to_dict()
+def show_analysis(an, video_path: str | None = None, raw_seq=None, tag: str = "x", clip=None) -> dict:
+    offset = clip.main_segment.start if clip is not None else 0
+    rep = clip.report() if clip is not None else an.to_dict()
+    for q in (rep.get("quality") or {}).get("items", []):
+        (st.warning if q["level"] == "warn" else st.info)(q["message"] + (" " + q["hint"] if q.get("hint") else ""))
+    if clip is not None and len(clip.strokes) > 1:
+        st.write("各次击球总分：" + "、".join(f"第{s['index']}次 {s['total']}" for s in rep["strokes"]))
+        rec = rep["consistency"]["recurring_issues"]
+        if rec:
+            st.write("稳定出现的问题：" + "、".join(f"{r['name']}（{r['count']}/{len(clip.strokes)} 次）" for r in rec))
     c1, c2, c3 = st.columns(3)
     c1.metric("总分", rep["total"])
     c2.metric("可测指标覆盖率", f"{rep['coverage'] * 100:.0f}%")
@@ -84,7 +94,8 @@ def show_analysis(an, video_path: str | None = None, raw_seq=None, tag: str = "x
     if video_path and raw_seq is not None:
         st.subheader("原视频骨架叠加")
         ev = {i["evidence_frame"]: i["name"] for i in rep["issues"][:3] if i["evidence_frame"] is not None}
-        st.video(str(render_overlay(video_path, raw_seq, OUT / f"overlay_{tag}.mp4", an.phases, ev)))
+        ph = replace(an.phases, **{k: v + offset for k, v in an.phases.to_dict().items()})
+        st.video(str(render_overlay(video_path, raw_seq, OUT / f"overlay_{tag}.mp4", ph, ev)))
 
     with st.expander("全部指标明细"):
         st.dataframe(pd.DataFrame([{k: i[k] for k in ("phase_name", "name", "value", "unit", "range", "score",
@@ -106,6 +117,8 @@ def page_diagnose():
         stroke = c1.selectbox("动作", list(STROKE_NAMES), format_func=STROKE_NAMES.get)
         hand = c2.radio("持拍手", ["right", "left"], format_func={"right": "右手", "left": "左手"}.get, horizontal=True)
         depth = c3.number_input("落点深度（可选，离网距离/半场长）", 0.0, 1.2, value=None, step=0.05)
+        cap = st.number_input("拍摄帧率（可选）：慢动作视频被导出成 30 帧/秒时填写真实拍摄帧率，如 240；"
+                              "不填则自动判断", 0, 1000, value=None, step=30)
         side = st.file_uploader("侧面机位视频", type=["mp4", "mov", "avi", "m4v"])
         back = st.file_uploader("身后机位视频（可选）", type=["mp4", "mov", "avi", "m4v"])
         sid = st.text_input("学号（可选，填写后存入个人档案）")
@@ -116,17 +129,23 @@ def page_diagnose():
                 sp = tmp / ("side" + Path(side.name).suffix)
                 sp.write_bytes(side.getbuffer())
                 model = pose_model()
-                raw = extract_pose(sp, model, "side", hand, max_frames=int(MAX_SECONDS * 240))
+                raw = extract_pose(sp, model, "side", hand, max_frames=int(MAX_SECONDS * 240), capture_fps=cap or None)
                 bseq = None
                 if back:
                     bp = tmp / ("back" + Path(back.name).suffix)
                     bp.write_bytes(back.getbuffer())
-                    bseq = extract_pose(bp, model, "back", hand, max_frames=int(MAX_SECONDS * 240))
+                    bseq = extract_pose(bp, model, "back", hand, max_frames=int(MAX_SECONDS * 240),
+                                        capture_fps=cap or None)
                 if np.isnan(raw.image[..., 0]).mean() > 0.5:
                     st.error("超过一半的帧没有识别到人体，请检查拍摄角度、光线和是否全身入画。")
                     return
-                an = analyze(raw, stroke, Context(landing_depth=depth), back=bseq)
-            rep = show_analysis(an, str(sp), raw, tag="upload")
+                try:
+                    clip = analyze_clip(raw, stroke, Context(landing_depth=depth), back=bseq, fps_given=bool(cap))
+                except NoStrokeError as e:
+                    st.error(str(e))
+                    return
+            raw = replace(raw, handedness=clip.handedness)
+            rep = show_analysis(clip.main_analysis, str(sp), raw, tag="upload", clip=clip)
             if sid:
                 db = get_archive()
                 db.upsert_student(sid, class_name="自主上传")

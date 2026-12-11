@@ -22,6 +22,21 @@ class Measurement:
     frame: int | None = None          # 证据帧
     available: bool = True
     note: str = ""
+    confidence: float = 1.0           # 0~1：关键点可见度、帧率等因素综合后的可信度
+
+
+# 每个指标依赖的关键点（右手坐标），用于计算可信度和在画面上高亮
+METRIC_JOINTS = {
+    "trunk_turn": {11, 12, 23, 24}, "elbow_height": {12, 14}, "offhand_raise": {11, 13, 15},
+    "weight_back": {23, 24, 27, 28}, "kinetic_chain": {12, 14, 16, 23, 24}, "forearm_pronation": {14, 16},
+    "accel_duration": {14, 16}, "contact_arm_angle": {12, 14, 16}, "contact_front": {12, 16},
+    "elbow_extension": {12, 14, 16}, "contact_below_waist": {16, 23, 24}, "follow_drop": {14, 16},
+    "follow_up": {14, 16}, "weight_shift": {23, 24, 27, 28},
+}
+# 依赖准确时间（帧率）的指标
+TIME_BASED = {"accel_duration", "kinetic_chain"}
+# 取击球瞬间那一帧的指标：低帧率下击球帧可能差一帧，手腕位置变化大
+CONTACT_INSTANT = {"contact_front", "contact_arm_angle", "elbow_extension", "contact_below_waist"}
 
 
 @dataclass
