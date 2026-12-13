@@ -31,4 +31,4 @@ peskill = "peskill.cli:main"
 include = ["peskill*"]
 
 [tool.setuptools.package-data]
-peskill = ["standards/*.yaml"]
+peskill = ["standards/*.yaml", "webapp/*", "webapp/**/*"]

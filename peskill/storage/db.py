@@ -128,6 +128,17 @@ class Archive:
             q += " AND stroke=?"; a.append(stroke)
         return self._read(q + " ORDER BY day, id", a)
 
+    def recent_sessions(self, limit: int = 40, student_id: str | None = None) -> list[sqlite3.Row]:
+        """最近的测评（含学生姓名、班级和最新复核分），新的在前。"""
+        q = ("SELECT s.id, s.student_id, s.day, s.stroke, s.total, s.coverage, st.name AS student_name, "
+             "st.class_name, (SELECT total_override FROM reviews r WHERE r.session_id=s.id "
+             "ORDER BY r.id DESC LIMIT 1) AS reviewed_total FROM sessions s "
+             "LEFT JOIN students st ON st.id=s.student_id")
+        a: list = []
+        if student_id:
+            q += " WHERE s.student_id=?"; a.append(student_id)
+        return self._read(q + " ORDER BY s.day DESC, s.id DESC LIMIT ?", a + [limit])
+
     def indicator_history(self, sid: str, stroke: str) -> list[sqlite3.Row]:
         return self._read(
             "SELECT s.day, i.indicator, i.value, i.score FROM indicator_results i JOIN sessions s "

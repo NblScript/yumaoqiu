@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>基于视觉姿态比对的体育技术动作智能评价系统</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='10' cy='22' r='5.5' fill='%23c2613c'/%3E%3Cpath d='M13.5 18.5 27 7M11.5 16.5 19 4.5M15.5 20.5 28 14' stroke='%23c2613c' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="side" id="side" aria-label="导航">
+      <a class="brand" href="#/">
+        <span class="brand-mark" data-icon="mark"></span>
+        <span>
+          <span class="brand-name">体育技术动作智能评价系统</span><br>
+          <span class="brand-sub">基于视觉姿态比对</span>
+        </span>
+      </a>
+      <button class="side-new" id="newBtn" type="button">
+        <span class="plus" data-icon="plus"></span><span>新建测评</span>
+      </button>
+      <nav class="nav" id="nav">
+        <a href="#/students" data-route="students"><span data-icon="users"></span>学生档案</a>
+        <a href="#/class" data-route="class"><span data-icon="chart"></span>班级总览</a>
+        <a href="#/standards" data-route="standards"><span data-icon="book"></span>技术标准</a>
+      </nav>
+      <div class="side-section">最近测评</div>
+      <div class="recents" id="recents"></div>
+      <div class="side-foot">
+        <span class="avatar">师</span>
+        <span class="who">教师工作台<br><span class="faint" id="health">正在连接服务…</span></span>
+        <button class="icon-btn" id="settingsBtn" type="button" aria-label="设置"><span data-icon="sliders"></span></button>
+      </div>
+    </aside>
+    <div class="scrim hidden" id="scrim"></div>
+    <main class="main" id="main">
+      <div class="topbar">
+        <button class="icon-btn" id="menuBtn" type="button" aria-label="打开导航"><span data-icon="menu"></span></button>
+        <span class="t">体育技术动作智能评价</span>
+      </div>
+      <div id="view"></div>
+    </main>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

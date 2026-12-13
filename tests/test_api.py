@@ -156,3 +156,18 @@ def test_token_auth(tmp_path):
         assert c.get("/api/standards").status_code == 401
         assert c.get("/api/standards", headers={"Authorization": "Bearer secret"}).status_code == 200
         assert c.get("/api/health").status_code == 200   # 健康检查不需要令牌
+
+
+def test_web_frontend_and_lists(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "体育技术动作智能评价系统" in r.text
+    assert client.get("/js/main.js").status_code == 200
+    j = client.post("/api/demo/sample", json={"flaws": ["elbow_low"], "student_id": "D1", "student_name": "示例"}).json()
+    job = wait(client, j["job_id"])
+    assert job["status"] == "done" and job["sample"] is True and job["student_name"] == "示例"
+    rows = client.get("/api/analyses").json()
+    assert rows[0]["session_id"] == job["session_id"] and rows[0]["student_name"] == "示例"
+    rep = client.get(job["result_url"]).json()
+    assert rep["report"]["input"]["sample"] is True and rep["student_name"] == "示例"
+    assert client.get("/api/jobs").json() == []
+    assert client.post("/api/demo/sample", json={"flaws": ["nope"]}).status_code == 422

@@ -110,6 +110,10 @@ class JobManager:
         if sid:
             self.db.upsert_student(sid, p.get("student_name", ""), p.get("class_name", ""),
                                    result.report["input"]["handedness"])
+        result.report["input"]["side_name"] = p.get("side_name")
+        result.report["input"]["back_name"] = p.get("back_name")
+        if p.get("sample"):
+            result.report["input"]["sample"] = True      # 合成示例，不是真人视频
         session_id = self.db.add_session(sid, result.report, p.get("day"), str(out_dir))
         self.db.update_job(job_id, status="done", progress=1.0, message="完成", session_id=session_id)
         if not p.get("keep_upload", False):

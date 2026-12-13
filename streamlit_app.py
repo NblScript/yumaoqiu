@@ -21,7 +21,7 @@ from peskill.pipeline import NoStrokeError, analyze, analyze_clip
 from peskill.storage.db import Archive
 from peskill.tracking.profile import student_profile
 
-st.set_page_config(page_title="高校体育动作技能全周期智能提升系统", layout="wide")
+st.set_page_config(page_title="基于视觉姿态比对的体育技术动作智能评价系统", layout="wide")
 DB_PATH = Path("data/app.db")
 OUT = Path("data/outputs")
 OUT.mkdir(parents=True, exist_ok=True)
@@ -277,7 +277,7 @@ def page_standards():
 PAGES = {"动作诊断": page_diagnose, "个人成长档案": page_profile, "教师端": page_teacher,
          "评分可信度": page_validity, "技术标准库": page_standards}
 
-st.sidebar.title("全周期智能提升系统")
+st.sidebar.title("体育技术动作智能评价系统")
 st.sidebar.caption("高校体育动作技能 · 羽毛球示范版 v0.1")
 choice = st.sidebar.radio("功能", list(PAGES))
 st.sidebar.info("当前技术标准为初稿，阈值待指导教师审定；演示班级为合成数据。")

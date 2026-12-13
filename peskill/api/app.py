@@ -30,6 +30,7 @@ from peskill.storage.db import Archive
 from peskill.tracking.profile import student_profile
 
 log = logging.getLogger("peskill.api")
+WEB_DIR = Path(__file__).resolve().parent.parent / "webapp"
 MEDIA_TYPES = {".mp4": "video/mp4", ".jpg": "image/jpeg", ".json": "application/json", ".npz": "application/octet-stream"}
 
 
@@ -45,6 +46,13 @@ class ReviewIn(BaseModel):
     reviewer: str = Field("教师", max_length=64)
     total_override: float | None = Field(None, ge=0, le=100, description="复核后的总分")
     comment: str = ""
+
+
+class SampleIn(BaseModel):
+    flaws: list[str] = Field(default_factory=list, description="合成动作里要带的问题，留空则随机两个")
+    student_id: str | None = None
+    student_name: str = ""
+    class_name: str = ""
 
 
 class IccIn(BaseModel):
@@ -65,7 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         jobs.stop()
 
-    app = FastAPI(title="高校体育动作技能全周期智能提升系统 API", version=peskill.__version__, lifespan=lifespan,
+    app = FastAPI(title="基于视觉姿态比对的体育技术动作智能评价系统 API", version=peskill.__version__, lifespan=lifespan,
                   description="动作诊断、个人技能档案、教师复核与评分校准。视频分析为异步任务：先提交，再查询进度。")
     app.state.settings, app.state.archive, app.state.jobs = s, archive, jobs
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_methods=["*"], allow_headers=["*"])
@@ -149,6 +157,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         params = {"side": str(side_path), "back": str(back_path) if back_path else None, "stroke": stroke,
                   "handedness": handedness, "student_id": student_id, "student_name": student_name,
                   "class_name": class_name, "landing_depth": landing_depth, "capture_fps": capture_fps,
+                  "side_name": side.filename, "back_name": back.filename if back else None,
                   "day": day, "weights": weight_store.load(s, stroke),
                   "shuttle_track": str(track_path) if track_path else None, "court_corners": corners}
         job_id = jobs.submit_analysis(params)
@@ -161,8 +170,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "任务不存在")
         out = {k: row[k] for k in ("id", "kind", "status", "progress", "message", "error", "error_code",
                                    "session_id", "created", "started", "finished")}
+        pr = json.loads(row["params"] or "{}")
+        out.update(student_id=pr.get("student_id"), student_name=pr.get("student_name"), stroke=pr.get("stroke"),
+                   side_name=pr.get("side_name"), sample=bool(pr.get("sample")))
         if row["session_id"]:
             out["result_url"] = f"/api/analyses/{row['session_id']}"
+        return out
+
+    @app.get("/api/analyses", tags=["动作分析"], dependencies=deps)
+    def list_analyses(limit: int = 40, student_id: str | None = None):
+        """最近的测评记录，新的在前（前端侧边栏用）。"""
+        names = {k: load_standard(k).name for k in available_strokes()}
+        return [{"session_id": r["id"], "student_id": r["student_id"], "student_name": r["student_name"],
+                 "class_name": r["class_name"], "day": r["day"], "stroke": r["stroke"],
+                 "stroke_name": names.get(r["stroke"], r["stroke"]), "total": r["total"],
+                 "reviewed_total": r["reviewed_total"]}
+                for r in archive.recent_sessions(min(max(limit, 1), 200), student_id)]
+
+    @app.get("/api/jobs", tags=["动作分析"], dependencies=deps)
+    def list_jobs(active: bool = True):
+        """进行中的分析任务（active=false 时返回最近 200 个任务）。"""
+        rows = archive.jobs("queued") + archive.jobs("running") if active else archive.jobs()
+        out = []
+        for r in rows:
+            p = json.loads(r["params"] or "{}")
+            out.append({"id": r["id"], "status": r["status"], "progress": r["progress"], "message": r["message"],
+                        "error_code": r["error_code"], "session_id": r["session_id"], "created": r["created"],
+                        "student_id": p.get("student_id"), "student_name": p.get("student_name"),
+                        "stroke": p.get("stroke")})
         return out
 
     @app.get("/api/analyses/{session_id}", tags=["动作分析"], dependencies=deps)
@@ -170,7 +205,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         row = _session(session_id)
         rep = json.loads(row["report_json"])
         media = {k: f"/api/analyses/{session_id}/media/{v}" for k, v in rep.get("media", {}).items()}
+        st = archive.student(row["student_id"]) if row["student_id"] else None
         return {"session_id": session_id, "student_id": row["student_id"], "day": row["day"],
+                "student_name": st["name"] if st else None, "class_name": st["class_name"] if st else None,
                 "reviews": [dict(r) for r in archive.reviews(session_id)], "media_urls": media, "report": rep}
 
     @app.get("/api/analyses/{session_id}/text", response_class=PlainTextResponse, tags=["动作分析"],
@@ -317,6 +354,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return {"class_name": name, "created": False}
         pop(archive, n_students, n_weeks, class_name=name)
         return {"class_name": name, "created": True}
+
+    @app.post("/api/demo/sample", status_code=202, tags=["系统"], dependencies=deps)
+    def analyze_sample(body: SampleIn):
+        """用合成的示例动作（不是真人视频）跑一次完整分析，方便体验。"""
+        if not s.enable_demo:
+            raise HTTPException(403, "演示数据功能已关闭")
+        from peskill.data.synthetic import FLAWS, SynthConfig, generate
+        unknown = set(body.flaws) - set(FLAWS)
+        if unknown:
+            raise HTTPException(422, f"未知的动作问题：{', '.join(sorted(unknown))}")
+        rng = np.random.default_rng()
+        flaws = tuple(body.flaws) if body.flaws else tuple(rng.choice(list(FLAWS), size=2, replace=False))
+        seq, _ = generate(SynthConfig(fps=240, flaws=flaws, seed=int(rng.integers(1 << 30)), skill=0.5))
+        up_dir = s.uploads_dir / uuid.uuid4().hex[:12]
+        up_dir.mkdir(parents=True)
+        seq.save(up_dir / "side.npz")
+        params = {"side": str(up_dir / "side.npz"), "back": None, "stroke": "forehand_clear", "handedness": "right",
+                  "student_id": body.student_id, "student_name": body.student_name, "class_name": body.class_name,
+                  "landing_depth": None, "capture_fps": None, "day": None,
+                  "weights": weight_store.load(s, "forehand_clear"), "sample": True}
+        job_id = jobs.submit_analysis(params)
+        return {"job_id": job_id, "status": "queued", "flaws": list(flaws), "status_url": f"/api/jobs/{job_id}"}
+
+    # ---------------- 网页前端 ----------------
+    if WEB_DIR.exists():
+        from fastapi.staticfiles import StaticFiles
+        app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
 
     # ---------------- 工具函数 ----------------
     def _standard(stroke: str):

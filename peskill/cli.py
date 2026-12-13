@@ -102,7 +102,7 @@ def cmd_icc(a):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="peskill", description="高校体育动作技能全周期智能提升系统")
+    p = argparse.ArgumentParser(prog="peskill", description="基于视觉姿态比对的体育技术动作智能评价系统")
     sub = p.add_subparsers(required=True)
 
     s = sub.add_parser("extract", help="从视频提取关键点（.npz）")
