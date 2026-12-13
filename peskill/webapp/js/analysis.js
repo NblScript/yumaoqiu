@@ -487,6 +487,14 @@ function indicatorTable(r) {
     r.standard_status ? h("p", { class: "caption" }, `技术标准 ${r.standard_version}：${r.standard_status}`) : null);
 }
 
+// 数据库里是 UTC 时间（YYYY-MM-DD HH:MM:SS），按浏览器所在时区显示
+function localTime(utc) {
+  const d = new Date(`${utc.replace(" ", "T")}Z`);
+  if (Number.isNaN(d.getTime())) return utc.slice(0, 16);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 function reviewBlock(data, ctx) {
   const score = h("input", { class: "input num", type: "number", min: "0", max: "100", step: "0.5", placeholder: "如 82" });
   const comment = h("textarea", { class: "input", placeholder: "评语，比如：引拍到位了，击球点还要再往前" });
@@ -494,7 +502,7 @@ function reviewBlock(data, ctx) {
   const list = h("div", { class: "review-list" });
   const drawList = (reviews) => list.replaceChildren(...reviews.slice().reverse().map((rv) => h("div", { class: "review-item" },
     h("div", {}, h("b", {}, rv.reviewer || "教师"), rv.total_override !== null ? `，复核总分 ${fmtScore(rv.total_override)}` : "",
-      h("span", { class: "faint" }, rv.created ? `，${rv.created.slice(0, 16)}` : "")),
+      h("span", { class: "faint" }, rv.created ? `，${localTime(rv.created)}` : "")),
     rv.comment ? h("div", { class: "muted" }, rv.comment) : null)));
   drawList(data.reviews || []);
   const submitBtn = h("button", { class: "btn primary", type: "button" }, "提交复核");
